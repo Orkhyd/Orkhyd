@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-By day I'm a Business Central developer. The rest of the time I build apps for things I already do, like picking a film with friends or learning to say *mā* without it coming out as *mà*.
+I'm a web developer and DevOps engineer, and I also work with Business Central. In my own time I build apps for things I already do, like picking a film with friends or learning to say *mā* without it coming out as *mà*.
 
 Click a panel to try the app. No account needed.
 
