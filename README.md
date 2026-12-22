@@ -1,69 +1,11 @@
-<p align="center">
-  <picture>
-    <source media="(max-width: 600px)" srcset="assets/hero-small.svg">
-    <img src="assets/hero.svg" width="828" alt="Hi, I'm Marius. I make small apps for film nights, full albums and Mandarin tones.">
-  </picture>
-</p>
+<p align="center"><picture><source media="(max-width: 1011px)" srcset="assets/hero-small.svg"><source media="(max-width: 1135px)" srcset="assets/hero.svg 1.45x"><source media="(max-width: 1280px)" srcset="assets/hero.svg 1.2x"><img src="assets/hero.svg" align="top" alt="Marius. I make small apps for film nights, full albums and Mandarin tones."></picture></p>
 
 I'm a web developer and DevOps engineer, and I also work with Business Central. In my own time I build apps for things I already do, like picking a film with friends or learning to say *mā* without it coming out as *mà*.
 
-Click a panel to try the app. No account needed.
+Click a building to try the app. No account needed.
 
-### Film night
+<p align="center"><picture><source media="(max-width: 1011px)" srcset="assets/street-film-night-small.svg"><source media="(max-width: 1135px)" srcset="assets/street-film-night.svg 1.45x"><source media="(max-width: 1280px)" srcset="assets/street-film-night.svg 1.2x"><img src="assets/street-film-night.svg" align="top" alt="Film night. Three apps that talk to each other. Vote on a film, watch it in sync, then clip the scene everyone keeps quoting."></picture><a href="https://limblight-demo.orkhyd.com"><picture><source media="(max-width: 1011px)" srcset="assets/limblight-small.svg"><source media="(max-width: 1135px)" srcset="assets/limblight.svg 1.45x"><source media="(max-width: 1280px)" srcset="assets/limblight.svg 1.2x"><img src="assets/limblight.svg" align="top" alt="Limblight: Friends vote on tonight’s film in Discord."></picture></a><a href="https://limb-rum-demo.orkhyd.com"><picture><source media="(max-width: 1011px)" srcset="assets/limb-rum-small.svg"><source media="(max-width: 1135px)" srcset="assets/limb-rum.svg 1.45x"><source media="(max-width: 1280px)" srcset="assets/limb-rum.svg 1.2x"><img src="assets/limb-rum.svg" align="top" alt="limb-rum: Everyone watches the same frame, wherever they are."></picture></a><a href="https://c-limb-demo.orkhyd.com"><picture><source media="(max-width: 1011px)" srcset="assets/c-limb-small.svg"><source media="(max-width: 1135px)" srcset="assets/c-limb.svg 1.45x"><source media="(max-width: 1280px)" srcset="assets/c-limb.svg 1.2x"><img src="assets/c-limb.svg" align="top" alt="c-limb: Snip the best scene from a film and post the clip."></picture></a><picture><source media="(max-width: 1011px)" srcset="assets/street-practice-small.svg"><source media="(max-width: 1135px)" srcset="assets/street-practice.svg 1.45x"><source media="(max-width: 1280px)" srcset="assets/street-practice.svg 1.2x"><img src="assets/street-practice.svg" align="top" alt="Practice. Tones, the English “th” and Azure. One app for each."></picture><a href="https://tone-coach-demo.orkhyd.com"><picture><source media="(max-width: 1011px)" srcset="assets/tone-coach-small.svg"><source media="(max-width: 1135px)" srcset="assets/tone-coach.svg 1.45x"><source media="(max-width: 1280px)" srcset="assets/tone-coach.svg 1.2x"><img src="assets/tone-coach.svg" align="top" alt="Tone Coach: Say a Mandarin word and see which tone came out."></picture></a><a href="https://paragraffe-demo.orkhyd.com"><picture><source media="(max-width: 1011px)" srcset="assets/paragraffe-small.svg"><source media="(max-width: 1135px)" srcset="assets/paragraffe.svg 1.45x"><source media="(max-width: 1280px)" srcset="assets/paragraffe.svg 1.2x"><img src="assets/paragraffe.svg" align="top" alt="Paragraffe: Read English aloud, get it back marked in red pencil."></picture></a><a href="https://az-trainer-demo.orkhyd.com"><picture><source media="(max-width: 1011px)" srcset="assets/az-trainer-small.svg"><source media="(max-width: 1135px)" srcset="assets/az-trainer.svg 1.45x"><source media="(max-width: 1280px)" srcset="assets/az-trainer.svg 1.2x"><img src="assets/az-trainer.svg" align="top" alt="AZ-900 Trainer: Azure flashcards that return just before you forget."></picture></a><picture><source media="(max-width: 1011px)" srcset="assets/street-every-day-small.svg"><source media="(max-width: 1135px)" srcset="assets/street-every-day.svg 1.45x"><source media="(max-width: 1280px)" srcset="assets/street-every-day.svg 1.2x"><img src="assets/street-every-day.svg" align="top" alt="Every day. The small stuff, from album ratings to the family shopping list."></picture><a href="https://records-recap-demo.orkhyd.com"><picture><source media="(max-width: 1011px)" srcset="assets/records-recap-small.svg"><source media="(max-width: 1135px)" srcset="assets/records-recap.svg 1.45x"><source media="(max-width: 1280px)" srcset="assets/records-recap.svg 1.2x"><img src="assets/records-recap.svg" align="top" alt="Records Recap: Notices when I finish an album, then asks for a rating."></picture></a><a href="https://corpore-demo.orkhyd.com"><picture><source media="(max-width: 1011px)" srcset="assets/corpore-small.svg"><source media="(max-width: 1135px)" srcset="assets/corpore.svg 1.45x"><source media="(max-width: 1280px)" srcset="assets/corpore.svg 1.2x"><img src="assets/corpore.svg" align="top" alt="Corpore: Habits sink from skin to muscle to bone."></picture></a><a href="https://familly-app-demo.orkhyd.com"><picture><source media="(max-width: 1011px)" srcset="assets/familly-small.svg"><source media="(max-width: 1135px)" srcset="assets/familly.svg 1.45x"><source media="(max-width: 1280px)" srcset="assets/familly.svg 1.2x"><img src="assets/familly.svg" align="top" alt="Familly: Shopping list, calendar and wishlists for the family."></picture></a><picture><source media="(max-width: 1011px)" srcset="assets/street-everything-else-small.svg"><source media="(max-width: 1135px)" srcset="assets/street-everything-else.svg 1.45x"><source media="(max-width: 1280px)" srcset="assets/street-everything-else.svg 1.2x"><img src="assets/street-everything-else.svg" align="top" alt="Everything else. RDLC Studio is for anyone who has ever nudged a report by one pixel and printed it again. Noodle is where a class shows what it made."></picture><a href="https://rdlc-studio-demo.orkhyd.com"><picture><source media="(max-width: 1011px)" srcset="assets/rdlc-studio-small.svg"><source media="(max-width: 1135px)" srcset="assets/rdlc-studio.svg 1.45x"><source media="(max-width: 1280px)" srcset="assets/rdlc-studio.svg 1.2x"><img src="assets/rdlc-studio.svg" align="top" alt="RDLC Studio: Design Business Central reports and see the real PDF as you work."></picture></a><a href="https://noodle.orkhyd.com"><picture><source media="(max-width: 1011px)" srcset="assets/noodle-small.svg"><source media="(max-width: 1135px)" srcset="assets/noodle.svg 1.45x"><source media="(max-width: 1280px)" srcset="assets/noodle.svg 1.2x"><img src="assets/noodle.svg" align="top" alt="Noodle: One page where a class posts its projects. Anyone can browse and follow."></picture></a></p>
 
-Three apps that talk to each other. Vote on a film, watch it in sync, then clip the scene everyone keeps quoting.
-
-<p align="center">
-  <a href="https://limblight-demo.orkhyd.com"><img src="assets/limblight.svg" width="270" alt="Limblight: friends vote on tonight's film in Discord."></a>
-  <a href="https://limb-rum-demo.orkhyd.com"><img src="assets/limb-rum.svg" width="270" alt="limb-rum: everyone watches the same frame, wherever they are."></a>
-  <a href="https://c-limb-demo.orkhyd.com"><img src="assets/c-limb.svg" width="270" alt="c-limb: snip the best scene from a film and post the clip."></a>
-</p>
-
-<p align="center">
-  <sub>Code: <a href="https://github.com/Orkhyd/limblight">Limblight</a> · <a href="https://github.com/Orkhyd/limb-rum-demo">limb-rum</a> · <a href="https://github.com/Orkhyd/c-limb-demo">c-limb</a></sub>
-</p>
-
-### Practice
-
-Tones, the English *th* and Azure. One app for each.
-
-<p align="center">
-  <a href="https://tone-coach-demo.orkhyd.com"><img src="assets/tone-coach.svg" width="270" alt="Tone Coach: say a Mandarin word and see which tone came out."></a>
-  <a href="https://paragraffe-demo.orkhyd.com"><img src="assets/paragraffe.svg" width="270" alt="Paragraffe: read English aloud, get it back marked in red pencil."></a>
-  <a href="https://az-trainer-demo.orkhyd.com"><img src="assets/az-trainer.svg" width="270" alt="AZ-900 Trainer: Azure flashcards that return just before you forget."></a>
-</p>
-
-<p align="center">
-  <sub>Code: <a href="https://github.com/Orkhyd/tone-coach-demo">Tone Coach</a> · <a href="https://github.com/Orkhyd/paragraffe-demo">Paragraffe</a> · <a href="https://github.com/Orkhyd/az-trainer">AZ-900 Trainer</a></sub>
-</p>
-
-### Every day
-
-The small stuff, from album ratings to the family shopping list.
-
-<p align="center">
-  <a href="https://records-recap-demo.orkhyd.com"><img src="assets/records-recap.svg" width="270" alt="Records Recap: notices when I finish an album, then asks for a rating."></a>
-  <a href="https://corpore-demo.orkhyd.com"><img src="assets/corpore.svg" width="270" alt="Corpore: habits sink from skin to muscle to bone."></a>
-  <a href="https://familly-app-demo.orkhyd.com"><img src="assets/familly.svg" width="270" alt="Familly: shopping list, calendar and wishlists for the family."></a>
-</p>
-
-<p align="center">
-  <sub>Code: <a href="https://github.com/Orkhyd/records-recap-demo">Records Recap</a> · <a href="https://github.com/Orkhyd/corpore-demo">Corpore</a> · <a href="https://github.com/Orkhyd/familly-demo">Familly</a></sub>
-</p>
-
-### Everything else
-
-RDLC Studio is for anyone who has ever nudged a report by one pixel and printed it again. Noodle is where a class shows what it made.
-
-<p align="center">
-  <a href="https://rdlc-studio-demo.orkhyd.com"><img src="assets/rdlc-studio.svg" width="408" alt="RDLC Studio: design Business Central reports and see the real PDF as you work."></a>
-  <a href="https://noodle.orkhyd.com"><img src="assets/noodle.svg" width="408" alt="Noodle: one page where a class posts its projects. Anyone can browse and follow."></a>
-</p>
-
-<p align="center">
-  <sub>Code: <a href="https://github.com/Orkhyd/rdlc-studio">RDLC Studio</a> · <a href="https://github.com/Orkhyd/noodle">Noodle</a></sub>
-</p>
-
----
+**Code:** [Limblight](https://github.com/Orkhyd/limblight) · [limb-rum](https://github.com/Orkhyd/limb-rum-demo) · [c-limb](https://github.com/Orkhyd/c-limb-demo) · [Tone Coach](https://github.com/Orkhyd/tone-coach-demo) · [Paragraffe](https://github.com/Orkhyd/paragraffe-demo) · [AZ-900 Trainer](https://github.com/Orkhyd/az-trainer) · [Records Recap](https://github.com/Orkhyd/records-recap-demo) · [Corpore](https://github.com/Orkhyd/corpore-demo) · [Familly](https://github.com/Orkhyd/familly-demo) · [RDLC Studio](https://github.com/Orkhyd/rdlc-studio) · [Noodle](https://github.com/Orkhyd/noodle)
 
 Mostly TypeScript on Bun, with some Python for the tones and C# for the reports. Every app except Noodle also has an interactive preview in my [showcase](https://showcase.orkhyd.com).

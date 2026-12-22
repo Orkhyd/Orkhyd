@@ -1,9 +1,16 @@
-"""Draws every picture in assets/. Text becomes outlines, so GitHub needs no font.
+"""Draws the town in assets/. Text becomes outlines, so GitHub needs no font.
 
 Run: uv run --no-project --with fonttools --with brotli --with uharfbuzz python art/build.py
+
+House rules that keep the town together:
+- mint is only for what an app does (and for the moon and the glasses)
+- every building uses the same windows, doors, sills and cornices, and is darker on its left
+- Young Serif for names, Figtree for sentences
+To add a project: write a building, then add it to STREETS.
 """
 import io
 import math
+import random
 from pathlib import Path
 
 import uharfbuzz as hb
@@ -14,9 +21,11 @@ from fontTools.ttLib import TTFont
 HERE = Path(__file__).parent
 OUT = HERE.parent / "assets"
 
-INK, PAPER, KRAFT = "#0b0a08", "#fbf1d8", "#d3b67a"
-RED, DEEP, GREEN, PINE = "#e0522f", "#a93519", "#3f9f83", "#1f6b58"
-YELLOW, WHITE = "#f4e04d", "#ffffff"
+SKY, FAR, HILL, NEAR = "#2b2331", "#352838", "#443040", "#3a2936"
+NIGHT, INK, KERB = "#17111b", "#0a0608", "#57464f"
+BRICK, SAND, MAUVE, TEAL = ("#93321f", "#6f2316"), ("#d2bf92", "#ab9769"), ("#8b7b84", "#6a5c66"), ("#33575a", "#243f42")
+GLOW, MINT, OCHRE, LEAF = "#f5d27e", "#cffaf4", ("#d08d38", "#a86c25"), ("#c65a2c", "#a04020")
+WARM = "#f1e9e1"
 
 
 # ---------- type ----------
@@ -26,60 +35,48 @@ class Face:
         font.flavor = None
         raw = io.BytesIO()
         font.save(raw)
-        self.face = hb.Face(raw.getvalue())
-        self.font = hb.Font(self.face)
-        if axes:
-            self.font.set_variations(axes)
-        self.cmap = font.getBestCmap()
+        self.upem = font["head"].unitsPerEm
+        self.font = hb.Font(hb.Face(raw.getvalue()))
+        self.font.set_variations(axes)
 
     def shape(self, s):
         buf = hb.Buffer()
         buf.add_str(s)
         buf.guess_segment_properties()
-        hb.shape(self.font, buf, {"kern": True})
+        hb.shape(self.font, buf, {"kern": True, "lnum": True})
         return list(zip(buf.glyph_infos, buf.glyph_positions))
 
-
-HEAD = [Face("big-shoulders-latin.woff2", wght=900, opsz=72)]
-BODY = [Face("schibsted-grotesk-latin.woff2", wght=600), Face("schibsted-grotesk-latin-ext.woff2", wght=600)]
-BOLD = [Face("schibsted-grotesk-latin.woff2", wght=800), Face("schibsted-grotesk-latin-ext.woff2", wght=800)]
-IPA = [Face("gentium-book-plus-700-subset.woff2")]
+    def width(self, s, size):
+        return sum(p.x_advance for _, p in self.shape(s)) * size / self.upem
 
 
-def runs(s, faces):
-    out = []
-    for ch in s:
-        face = next((f for f in faces if ord(ch) in f.cmap), None)
-        if face is None:
-            raise SystemExit(f"No glyph for {ch!r} in {s!r}")
-        if out and out[-1][0] is face:
-            out[-1][1] += ch
-        else:
-            out.append([face, ch])
-    return out
+NAME, BODY = Face("young-serif.woff2"), Face("figtree.woff2", wght=500)
 
 
-def width(s, size, faces, track=0):
-    return sum((p.x_advance * size / f.face.upem) + track for f, t in runs(s, faces) for _, p in f.shape(t))
-
-
-def text(s, x, y, size, faces=BODY, fill=INK, anchor="start", track=0, extra=""):
-    if anchor != "start":
-        x -= width(s, size, faces, track) * (0.5 if anchor == "middle" else 1)
+def text(s, x, y, size, face=BODY, fill=WARM, middle=False):
+    if middle:
+        x -= face.width(s, size) / 2
+    k = size / face.upem
     pen = SVGPathPen(None, ntos=lambda v: f"{v:.1f}".rstrip("0").rstrip("."))
-    for face, part in runs(s, faces):
-        k = size / face.face.upem
-        for info, pos in face.shape(part):
-            face.font.draw_glyph_with_pen(info.codepoint, TransformPen(pen, (k, 0, 0, -k, x + pos.x_offset * k, y)))
-            x += pos.x_advance * k + track
-    return f'<path fill="{fill}" {extra} d="{pen.getCommands()}"/>'
+    for info, pos in face.shape(s):
+        face.font.draw_glyph_with_pen(info.codepoint, TransformPen(pen, (k, 0, 0, -k, x + pos.x_offset * k, y)))
+        x += pos.x_advance * k
+    return f'<path fill="{fill}" d="{pen.getCommands()}"/>'
 
 
-def wrap(s, size, faces, limit):
+def wrap(s, size, limit):
+    """Fewest lines that fit, then the narrowest ones, so no word ends up alone."""
+    lines = fill(s, size, limit)
+    while len(lines) > 1 and len(tighter := fill(s, size, limit - 4)) == len(lines) and max(BODY.width(t, size) for t in tighter) <= limit - 4:
+        lines, limit = tighter, limit - 4
+    return lines
+
+
+def fill(s, size, limit):
     lines, line = [], ""
     for word in s.split():
         trial = f"{line} {word}".strip()
-        if line and width(trial, size, faces) > limit:
+        if line and BODY.width(trial, size) > limit:
             lines.append(line)
             line = word
         else:
@@ -87,396 +84,364 @@ def wrap(s, size, faces, limit):
     return [*lines, line]
 
 
-# ---------- drawing ----------
-def st(w=5):
-    return f'stroke="{INK}" stroke-width="{w}" stroke-linejoin="round" stroke-linecap="round"'
+# ---------- shapes ----------
+def rect(x, y, w, h, fill, r=0, more=""):
+    return f'<rect x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" rx="{r}" fill="{fill}" {more}/>'
 
 
-def path(d, fill="none", w=5, extra=""):
-    return f'<path d="{d}" fill="{fill}" {st(w) if w else ""} {extra}/>'
+def shape(d, fill, more=""):
+    return f'<path d="{d}" fill="{fill}" {more}/>'
 
 
-def rect(x, y, w, h, fill, sw=5, r=0, extra=""):
-    return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="{fill}" {st(sw) if sw else ""} {extra}/>'
+def line(d, color, w, more=""):
+    return f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round" {more}/>'
 
 
-def circ(x, y, r, fill, w=5, extra=""):
-    return f'<circle cx="{x}" cy="{y}" r="{r}" fill="{fill}" {st(w) if w else ""} {extra}/>'
+def dot(x, y, r, fill, more=""):
+    return f'<circle cx="{x:g}" cy="{y:g}" r="{r:g}" fill="{fill}" {more}/>'
 
 
-def g(body, t="", extra=""):
-    return f'<g {f"transform={chr(34)}{t}{chr(34)}" if t else ""} {extra}>{"".join(body)}</g>'
+def group(parts, move="", more=""):
+    return f'<g transform="{move}" {more}>{"".join(parts)}</g>'
 
 
-def tube(d, fill, w=9, edge=4):
-    """A rope: an ink stroke with a coloured one on top."""
-    a = 'fill="none" stroke-linecap="round" stroke-linejoin="round"'
-    return f'<path d="{d}" {a} stroke="{INK}" stroke-width="{w + edge * 2}"/><path d="{d}" {a} stroke="{fill}" stroke-width="{w}"/>'
+def star(x, y, r, fill):
+    pts = [(x + math.sin(i * math.pi / 5) * r * (1 if i % 2 == 0 else 0.42), y - math.cos(i * math.pi / 5) * r * (1 if i % 2 == 0 else 0.42)) for i in range(10)]
+    return shape("M" + "L".join(f"{a:.1f} {b:.1f}" for a, b in pts) + "Z", fill)
 
 
-def dots(x0, y0, x1, y1, size, color, step=7, extra=""):
-    """Halftone: dot size follows size(u, v), u and v running 0..1 across the box."""
-    levels = {}
-    row, y = 0, y0
-    while y <= y1:
-        x = x0 + (step / 2 if row % 2 else 0)
-        while x <= x1:
-            s = max(0, min(1, size((x - x0) / (x1 - x0), (y - y0) / (y1 - y0))))
-            q = round(s * 8)
-            if q:
-                levels.setdefault(q, []).append(f"M{x:g} {y:g}h.01")
-            x += step
-        y += step / 2
-        row += 1
-    return "".join(
-        f'<path d="{"".join(d)}" stroke="{color}" stroke-width="{q / 8 * step * 0.92:.2f}" stroke-linecap="round" fill="none" {extra}/>'
-        for q, d in sorted(levels.items())
-    )
+# ---------- construction kit: x is centred on the building, the ground is y = 0 ----------
+def wall(w, h, c):
+    return rect(-w / 2, -h, w, h, c[0]) + rect(-w / 2, -h, 12, h, c[1])
 
 
-clips = 0
+def cornice(w, h, c):
+    return rect(-w / 2 - 5, -h - 8, w + 10, 8, c[1])
 
 
-def clip(shape, body):
-    global clips
-    clips += 1
-    return f'<clipPath id="c{clips}">{shape}</clipPath><g clip-path="url(#c{clips})">{"".join(body)}</g>'
+def gable(w, h, rise, c):
+    return shape(f"M{-w / 2 - 8} {-h}L0 {-h - rise}L{w / 2 + 8} {-h}Z", c[1])
 
 
-def star(x, y, r, fill, w=3):
-    pts = [
-        f"{x + math.sin(i * math.pi / 5) * (r if i % 2 == 0 else r * 0.45):.1f} {y - math.cos(i * math.pi / 5) * (r if i % 2 == 0 else r * 0.45):.1f}"
-        for i in range(10)
-    ]
-    return path("M" + "L".join(pts) + "Z", fill, w)
+def chimney(x, y, h=24):
+    return rect(x, y - h, 16, h, BRICK[1]) + rect(x - 2, y - h, 20, 5, INK)
 
 
-MOTION = "@media (prefers-reduced-motion:reduce){*{animation:none!important}}"
+def window(x, y, lit=True, w=22, h=26):
+    bars = rect(x + w / 2 - 1, y, 2, h, INK, 0, 'opacity=".4"') + rect(x, y + h / 2 - 1, w, 2, INK, 0, 'opacity=".4"')
+    return rect(x, y, w, h, GLOW if lit else INK, 1, "" if lit else 'opacity=".38"') + (bars if lit else "") + rect(x - 3, y + h, w + 6, 3, INK, 0, 'opacity=".35"')
 
 
-def save(name, w, h, body, label, css=""):
-    global clips
-    style = f"<style>{css}{MOTION}</style>" if css else ""
-    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" role="img" aria-label="{label}"><title>{label}</title>{style}{"".join(body)}</svg>\n'
-    (OUT / f"{name}.svg").write_text(svg, encoding="utf-8", newline="\n")
-    clips = 0
-    print(f"{name}.svg {len(svg) // 1024} KB")
+def door(x, c=TEAL):
+    return rect(x, -52, 32, 52, c[1], 1) + rect(x + 6, -46, 20, 22, GLOW, 1) + dot(x + 26, -17, 2, GLOW)
 
 
-def panel(name, w, title, line, bg, scene, css="", art=190):
-    """One comic panel: the drawing on top, its caption underneath."""
-    lines = wrap(line, 16, BODY, w - 36)
-    h = 292
-    save(
-        name,
-        w,
-        h,
-        [
-            f'<clipPath id="f"><rect x="3" y="3" width="{w - 6}" height="{h - 6}" rx="5"/></clipPath>',
-            f'<g clip-path="url(#f)">{rect(0, 0, w, h, PAPER, 0)}{clip(rect(0, 0, w, art, INK, 0), [rect(0, 0, w, art, bg, 0), *scene])}</g>',
-            path(f"M0 {art}H{w}", w=5),
-            text(title, 18, art + 41, 36, HEAD),
-            *[text(t, 18, art + 64 + i * 20, 16) for i, t in enumerate(lines)],
-            rect(3, 3, w - 6, h - 6, "none", 6, 5),
-        ],
-        f"{title}: {line}",
-        css,
-    )
+def shopfront(x, w, h=54, goods=()):
+    return rect(x, -12 - h, w, h, GLOW) + "".join(goods) + rect(x - 4, -16 - h, w + 8, 5, INK) + rect(x - 4, -13, w + 8, 4, INK)
 
 
-# ---------- panels ----------
+def person(x, y, s=1.0):
+    return dot(x, y - 17 * s, 6 * s, INK) + shape(f"M{x - 11 * s} {y}q0 {-10 * s} {11 * s} {-10 * s}t{11 * s} {10 * s}Z", INK)
+
+
+def cat(x, y):
+    return shape(f"M{x - 9} {y}q0 -10 8 -10l1 -6 4 4 4 -4 1 8v8Z", INK)
+
+
+# ---------- buildings ----------
 def limblight():
-    def poster(fill, art, w=66, h=96):
-        return [rect(5, 6, w, h, INK, 0, 2), rect(0, 0, w, h, fill, 4, 2), clip(rect(2, 2, w - 4, h - 4, fill, 0), art), rect(0, 0, w, h, "none", 4, 2)]
-
-    moon = [circ(41, 38, 22, YELLOW, 4), path("M0 84Q22 58 44 78T84 70V124H0Z", PINE, 4), path("M20 116V92l8-9 8 9v24z", INK, 0), rect(25, 96, 6, 8, YELLOW, 0)]
-    eye = [path("M6 48Q33 20 60 48Q33 76 6 48Z", PAPER, 4), circ(33, 48, 12, GREEN, 4), circ(33, 48, 4, INK, 0), path("M12 82H54", w=4)]
-    fin = [path("M0 62Q16 52 33 62T66 62V100H0Z", GREEN, 4), path("M20 60Q28 24 50 18Q42 38 48 60Z", INK, 0), path("M10 80Q20 74 30 80", w=3)]
-    votes = lambda x, y, n: [circ(x + i * 13, y, 4.5, YELLOW, 3) for i in range(n)]
-    panel(
-        "limblight", 270, "LIMBLIGHT", "Friends vote on tonight’s film in Discord.", RED,
-        [
-            dots(0, 0, 270, 190, lambda u, v: 0.62 - math.hypot(u - 0.5, (v - 0.45) * 0.8) * 1.0, YELLOW),
-            g(poster(KRAFT, eye), "translate(20 48) rotate(-9 33 48)"),
-            g(poster(PAPER, fin), "translate(184 46) rotate(9 33 48)"),
-            g([g(poster(RED, moon, 84, 122), "translate(93 18)"), circ(180, 134, 19, GREEN, 5), path("M171 134l7 7 12-14", w=0, extra=f'stroke="{PAPER}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"')]),
-            *votes(44, 168, 2), *votes(109, 168, 5), *votes(217, 168, 1),
-        ],
-    )
+    bulbs = [dot(x, y, 2.1, GLOW) for y in (-98, -58) for x in range(-91, 98, 13)]
+    return [
+        rect(-54, -176, 108, 18, BRICK[1]), wall(180, 158, BRICK), cornice(180, 158, BRICK), rect(-60, -184, 120, 8, BRICK[1]),
+        *[rect(x, -146, 8, 40, BRICK[1]) for x in (-58, -34, 26, 50)], window(-11, -144, w=22, h=34),
+        rect(-98, -103, 196, 50, INK, 3), rect(-88, -93, 176, 30, MINT, 1), *bulbs, text("What’s on tonight?", 0, -73, 16.5, NAME, INK, True),
+        rect(-74, -53, 148, 53, BRICK[1]), rect(-30, -46, 60, 46, GLOW), rect(-1.5, -46, 3, 46, BRICK[1]), dot(-6, -20, 2, INK), dot(6, -20, 2, INK),
+        rect(-66, -44, 26, 34, TEAL[0]), dot(-53, -32, 6, SAND[0]), shape("M-66 -10v-8q13 -11 26 0v8Z", TEAL[1]), rect(40, -44, 26, 34, OCHRE[0]), shape("M40 -10v-9l9 -10 8 8 9 -5v16Z", BRICK[1]),
+    ]
 
 
 def limbrum():
-    head = lambda x, y, fill, hair: g([path("M-34 60Q-34 24 0 24T34 60Z", fill, 5), circ(0, 8, 21, fill, 5), hair], f"translate({x} {y})")
-    panel(
-        "limb-rum", 270, "LIMB-RUM", "Everyone watches the same frame, wherever they are.", INK,
-        [
-            dots(0, 0, 270, 190, lambda u, v: 0.95 - math.hypot((u - 0.5) * 1.35, (v - 0.36) * 1.25) * 1.35, GREEN),
-            rect(35, 18, 200, 112, PAPER, 5, 3),
-            clip(rect(38, 21, 194, 106, INK, 0), [
-                rect(38, 21, 194, 106, YELLOW, 0),
-                dots(38, 21, 232, 100, lambda u, v: 0.75 - v, RED, 6),
-                circ(135, 84, 30, RED, 4), rect(30, 86, 210, 50, GREEN, 4),
-                path("M120 97H150M112 106H158M126 115H144", w=0, extra=f'stroke="{PAPER}" stroke-width="4" stroke-linecap="round"'),
-                path("M170 86l12-26v26zM166 88h34l-7 10h-21z", PAPER, 3),
-            ]),
-            head(46, 134, RED, path("M-21 4Q-18 -18 0 -16T21 4Q8 -4 -21 4Z", INK, 3)),
-            head(134, 138, KRAFT, circ(0, -18, 9, INK, 3)),
-            head(222, 132, GREEN, path("M-22 14V4Q-20 -16 0 -16T22 4V14", w=6, extra="")),
-        ],
-    )
+    def screen(x, y, who):
+        first = shape("M4 21Q11 13 18 20T32 16V25H4Z", TEAL[0]) + dot(25, 11, 3.2, BRICK[0])
+        second = shape("M4 25L13 11L20 20L25 14L32 25Z", BRICK[0]) + dot(9, 10, 2.6, TEAL[0])
+        people = {1: person(18, 40, 0.95), 2: person(10.5, 40, 0.8) + person(25.5, 40, 0.8), 3: cat(18, 40)}[who]
+        return group([rect(0, 0, 36, 40, "#4b6b6e", 1), rect(4, 5, 28, 20, MINT), first, group([rect(4, 5, 28, 20, MINT), second], more='class="cut"'), people, rect(-3, 40, 42, 3, INK, 0, 'opacity=".35"')], f"translate({x} {y})")
+
+    grid = [(-76, -178, 1), (-18, -178, 2), (40, -178, 3), (-76, -124, 2), (-18, -124, 3), (40, -124, 1), (-76, -70, 3), (40, -70, 2)]
+    return [
+        line("M-58 -200V-222M-68 -218H-48M-65 -212H-51", INK, 2.4), chimney(46, -196, 20), wall(188, 192, MAUVE), cornice(188, 192, MAUVE),
+        *[screen(*g) for g in grid], door(-16), rect(-24, -60, 48, 5, MAUVE[1]),
+    ]
 
 
 def climb():
-    def film(x, n, frames):
-        out = [rect(x, 66, n * 62, 78, INK, 5, 2)]
-        for i in range(n):
-            out.append(rect(x + i * 62 + 5, 81, 52, 48, frames[i], 0, 3))
-            out += [rect(x + i * 62 + 6 + k * 16, yy, 8, 6, PAPER, 0, 1.5) for k in range(4) for yy in (70, 134)]
-        return out
-
-    runner = lambda x, a: g([circ(0, -12, 5, INK, 0), path(a, w=0, extra=f'stroke="{INK}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"')], f"translate({x} 105)")
-    blade = "M0 -5L92 -3Q104 0 92 5L0 7Z"
-    panel(
-        "c-limb", 270, "C-LIMB", "Snip the best scene from a film and post the clip.", YELLOW,
-        [
-            dots(0, 0, 270, 190, lambda u, v: (u * 0.5 + v * 0.75) - 0.35, RED),
-            g([*film(-44, 3, [RED, GREEN, KRAFT]), runner(-13, "M0 -6V6L-7 17M0 6L8 14M-8 -1L8 2"), runner(49, "M0 -6V6L-9 13M0 6L6 17M-9 3L8 -3"), runner(111, "M0 -6V6L-4 18M0 6L7 17M-7 3L8 0")], "translate(-6 -30) rotate(-7 100 105)"),
-            g([*film(160, 3, [RED, GREEN, KRAFT]), runner(191, "M0 -6V6L-7 17M0 6L8 14M-9 -8L9 -8")], "translate(2 -30) rotate(8 160 105) translate(8 14)"),
-            g([
-                g([path(blade, PAPER, 4), path("M6 3L90 2", w=2)], "rotate(-15)"),
-                g([path(blade, WHITE, 4), path("M6 3L90 2", w=2)], "rotate(15)"),
-                tube("M-4 1C-20 -4 -26 -10 -38 -26A17 17 0 1 0 -60 -8C-48 4 -20 4 -4 1", RED, 9, 4),
-                tube("M-4 -1C-20 4 -26 10 -38 26A17 17 0 1 1 -60 8C-48 -4 -20 -4 -4 -1", RED, 9, 4),
-                circ(4, 0, 5, YELLOW, 4),
-            ], "translate(150 128) rotate(-86) scale(.8)"),
-        ],
-    )
+    film = lambda x: [rect(x, -68, 28, 54, INK), *[rect(x + 7, -65 + i * 17, 14, 14, MINT) for i in range(3)], *[rect(x + a, -65 + i * 6.4, 2.6, 3.6, GLOW) for i in range(8) for a in (2.2, 23.2)]]
+    stripes = [shape(f"M{-88 + i * 22} -104H{-66 + i * 22}V-88q-11 9 -22 0Z", (SAND[0], BRICK[0])[i % 2]) for i in range(8)]
+    return [
+        chimney(38, -158), shape("M-94 -120L-78 -166H78L94 -120Z", TEAL[1]), wall(176, 120, TEAL), window(-52, -155), window(30, -155, False),
+        shopfront(-74, 100, 58, [*film(-62), *film(-24)]), door(42, BRICK), *stripes, rect(-90, -108, 180, 5, INK),
+        rect(88, -84, 26, 4, INK), dot(108, -60, 20, MINT), line("M102 -51L114 -72M114 -51L102 -72", INK, 3), dot(100.5, -48.5, 3.8, "none", f'stroke="{BRICK[0]}" stroke-width="2.8"'), dot(115.5, -48.5, 3.8, "none", f'stroke="{BRICK[0]}" stroke-width="2.8"'),
+    ]
 
 
-def tone():
-    ys = [26 + i * 15 for i in range(5)]
-    cell = lambda i: 30 + i * 54
-    curve = [f"M{cell(0)} 28H{cell(0) + 38}", f"M{cell(1)} 58L{cell(1) + 38} 28", f"M{cell(2)} 72Q{cell(2) + 15} 98 {cell(2) + 22} 80L{cell(2) + 38} 44", f"M{cell(3)} 28L{cell(3) + 38} 84"]
-    panel(
-        "tone-coach", 270, "TONE COACH", "Say a Mandarin word and see which tone came out.", GREEN,
-        [
-            dots(0, 0, 270, 190, lambda u, v: v * 1.05 - 0.28, PINE),
-            path("M22 10H248Q258 10 258 20V104Q258 114 248 114H176L150 138L148 114H22Q12 114 12 104V20Q12 10 22 10Z", PAPER, 5),
-            *[path(f"M22 {y}H248", w=0, extra=f'stroke="{KRAFT}" stroke-width="2"') for y in ys],
-            *[f'<g class="t" style="animation-delay:{i * 0.45}s">{tube(c, RED, 7, 3)}</g>' for i, c in enumerate(curve)],
-            g([
-                path("M-74 6Q-46 -26 -20 -30Q-8 -32 0 -24Q8 -32 20 -30Q46 -26 74 6Q46 50 0 50T-74 6Z", RED, 6),
-                path("M-54 5Q-24 -10 0 -5Q24 -10 54 5Q26 25 0 25T-54 5Z", INK, 4),
-                clip(path("M-54 5Q-24 -10 0 -5Q24 -10 54 5Q26 25 0 25T-54 5Z", INK, 0), [rect(-40, -14, 80, 19, WHITE, 3, 5), path("M-20 -10V5M0 -10V5M20 -10V5", w=2.5), path("M-26 28Q0 8 26 28Z", "#f08a70", 3)]),
-                path("M-34 -14Q-24 -20 -16 -20", w=0, extra=f'stroke="{PAPER}" stroke-width="5" stroke-linecap="round"'),
-                path("M-24 38Q0 43 22 38", w=0, extra=f'stroke="{PAPER}" stroke-width="4" stroke-linecap="round"'),
-            ], "translate(132 152) scale(.62)"),
-        ],
-        ".t{animation:t 5s ease-in-out infinite}@keyframes t{0%,60%,100%{transform:none}8%{transform:translateY(-5px)}16%{transform:none}}",
-    )
+def tonecoach():
+    return [
+        chimney(28, -150), wall(132, 124, SAND), gable(132, 124, 58, BRICK), dot(0, -142, 10, GLOW),
+        rect(-46, -108, 34, 42, GLOW), person(-29, -66, 1.1), shape("M-46 -108h-13v42l13 -4z", BRICK[0]), shape("M-12 -108h13v42l-13 -4z", BRICK[0]), rect(-50, -66, 42, 4, INK, 0, 'opacity=".35"'),
+        window(24, -104), window(-40, -46), door(18),
+        *[line(d, MINT, 6) for d in ("M-6 -196H16", "M30 -180L50 -206", "M64 -200Q72 -180 78 -191L85 -207", "M100 -208L118 -180")],
+    ]
 
 
 def paragraffe():
-    wavy = lambda x, y, n: "M" + f"{x} {y}" + "".join(f"q4 {-6 if i % 2 else 6} 8 0" for i in range(n))
-    red = f'stroke="{RED}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"'
-    panel(
-        "paragraffe", 270, "PARAGRAFFE", "Read English aloud, get it back marked in red pencil.", KRAFT,
-        [
-            dots(0, 0, 270, 190, lambda u, v: 0.9 - (u + v) * 0.62, DEEP),
-            g([
-                rect(7, 8, 200, 190, INK, 0, 2), rect(0, 0, 200, 190, WHITE, 5, 2),
-                text("Three brothers", 18, 46, 23, BOLD), text("thought it", 18, 90, 23, BOLD), text("through.", 18, 134, 23, BOLD),
-                path(wavy(19, 54, 8), w=0, extra=red), text("/θ/", 27, 23, 17, IPA, RED),
-                path("M13 82C9 62 38 60 44 74S36 100 22 97S11 88 15 76", w=0, extra=red),
-                path("M20 142H104", w=0, extra=red), path("M140 80l10 12 20-28", w=0, extra=red),
-            ], "translate(26 20) rotate(-5)"),
-            g([
-                path("M-28 0L0 -10V10Z", PAPER, 5), path("M-28 0L-16 -4.3V4.3Z", RED, 0), path("M-28 0L0 -10V10Z", w=5),
-                rect(0, -10, 96, 20, RED, 5), path("M2 -3H94", w=0, extra=f'stroke="#f08a70" stroke-width="4"'), rect(96, -10, 13, 20, PAPER, 5), rect(109, -10, 16, 20, "#f08a70", 5, 4),
-            ], "translate(158 158) rotate(-32)"),
-        ],
-    )
+    def shelf(y, books):
+        x, out = -80, []
+        for w, h, c in books:
+            out.append(rect(x, y - h, w - 1, h, c))
+            x += w
+        return [*out, rect(-84, y, 112, 3, INK, 0, 'opacity=".5"')]
+
+    top = [(10, 19, TEAL[0]), (8, 16, BRICK[1]), (12, 21, MAUVE[1]), (9, 18, OCHRE[0]), (13, 15, TEAL[1]), (9, 20, BRICK[0]), (11, 17, SAND[1]), (9, 19, TEAL[0]), (12, 21, BRICK[1]), (10, 16, MAUVE[1])]
+    return [
+        rect(-46, -168, 4, 22, INK), rect(40, -174, 4, 28, INK),
+        group([rect(-70, -8, 128, 16, BRICK[0]), rect(-70, -8, 128, 5, "#ad4630"), shape("M58 -8L84 0L58 8Z", SAND[0]), shape("M75 -2.8L84 0L75 2.8Z", BRICK[1]), rect(-80, -8, 10, 16, MAUVE[0]), rect(-92, -8, 12, 16, "#c98a80", 3)], "translate(0 -176) rotate(-6)"),
+        wall(184, 142, MAUVE), cornice(184, 142, MAUVE), window(-74, -128), window(52, -128, False),
+        rect(-38, -132, 76, 36, INK, 2), text("th", -16, -107, 24, NAME, MINT, True), line("M-29 -101q3.2 -4 6.4 0t6.4 0t6.4 0t6.4 0", "#e2603f", 2.4), line("M10 -114l6 7 11 -14", MINT, 3.2),
+        shopfront(-84, 112, 58, [*shelf(-44, top), *shelf(-16, top[4:] + top[:4])]), door(44),
+    ]
 
 
-def az():
-    card = lambda fill: [rect(5, 6, 104, 134, INK, 0, 9), rect(0, 0, 104, 134, fill, 5, 9)]
-    panel(
-        "az-trainer", 270, "AZ-900 TRAINER", "Azure flashcards that return just before you forget.", RED,
-        [
-            dots(0, 0, 270, 190, lambda u, v: 0.85 - v * 1.05 + abs(u - 0.5) * 0.4, YELLOW),
-            g(card(GREEN), "translate(52 40) rotate(-15 52 134) scale(.94)"),
-            g(card(YELLOW), "translate(118 40) rotate(15 52 134) scale(.94)"),
-            g([
-                *card(PAPER),
-                path("M27 84Q12 84 12 70T27 56Q28 36 48 36Q64 36 69 50Q92 48 92 67T74 84Z", WHITE, 5),
-                clip(path("M27 84Q12 84 12 70T27 56Q28 36 48 36Q64 36 69 50Q92 48 92 67T74 84Z", WHITE, 0), [dots(12, 36, 92, 84, lambda u, v: v * 1.1 - 0.35 + u * 0.25, GREEN, 5)]),
-                path("M27 84Q12 84 12 70T27 56Q28 36 48 36Q64 36 69 50Q92 48 92 67T74 84Z", w=5),
-                text("?", 52, 78, 40, HEAD, INK, "middle"),
-                path("M22 106H82M22 118H60", w=5),
-            ], "translate(83 26)"),
-        ],
-    )
+def aztrainer():
+    grid = [window(-50 + (i % 3) * 39, -150 + (i // 3) * 36, i in (0, 1, 3, 5, 7)) for i in range(9)]
+    cloud = "M-52 -166C-72 -166 -80 -180 -72 -191C-67 -201 -54 -203 -47 -198C-42 -218 -14 -226 4 -211C18 -223 44 -217 47 -198C66 -200 76 -188 71 -177C68 -169 60 -166 50 -166Z"
+    return [
+        wall(140, 160, TEAL), cornice(140, 160, TEAL), *grid, shape(cloud, MINT), shape("M-52 -166C-72 -166 -80 -180 -72 -191C-68 -181 -56 -177 -42 -179C-18 -174 36 -174 71 -177C68 -169 60 -166 50 -166Z", "#a9dcd6"),
+        rect(-24, -42, 48, 42, INK), rect(-20, -38, 40, 38, GLOW), rect(-1, -38, 2, 38, INK), rect(-30, -46, 60, 5, TEAL[1]),
+    ]
 
 
 def records():
-    panel(
-        "records-recap", 270, "RECORDS RECAP", "Notices when I finish an album, then asks for a rating.", YELLOW,
-        [
-            dots(0, 0, 270, 190, lambda u, v: 0.95 - u * 1.2 - v * 0.2, RED),
-            g([
-                circ(0, 0, 62, INK, 5), *[circ(0, 0, r, "none", 0, f'stroke="#4a453b" stroke-width="1.6"') for r in (54, 47, 40, 33)],
-                path("M-12 -50A52 52 0 0 1 30 -42L14 -20A25 25 0 0 0 -6 -24Z", PAPER, 0, 'opacity=".28"'), circ(0, 0, 23, RED, 4), path("M-13 -8H13M-9 10H9", w=3), circ(0, 0, 4, PAPER, 3),
-            ], "translate(166 78)", 'class="r"'),
-            rect(33, 21, 124, 124, INK, 0, 2), rect(26, 14, 124, 124, GREEN, 5, 2),
-            clip(rect(28, 16, 120, 120, GREEN, 0), [
-                dots(28, 16, 148, 136, lambda u, v: v * 0.95, PINE, 6), circ(88, 62, 27, YELLOW, 5),
-                path("M20 112L58 74L82 100L104 80L156 122V150H20Z", RED, 5), path("M58 74L49 96L60 104L66 92L82 100Z", PAPER, 0), path("M20 112L58 74L82 100L104 80L156 122", w=5),
-            ]),
-            rect(26, 14, 124, 124, "none", 5, 2),
-            rect(58, 146, 190, 36, PAPER, 5, 18),
-            *[star(84 + i * 34, 165, 13, YELLOW if i < 4 else WHITE, 3) for i in range(5)],
-            clip(rect(200, 148, 20, 34, INK, 0), [star(220, 165, 13, YELLOW, 3)]),
-        ],
-        ".r circle,.r path{transform-origin:0 0}",
-    )
+    sleeves = [rect(-78 + i * 17, -58 + (i % 2) * 3, 15, 26, c, 1) for i, c in enumerate((BRICK[0], TEAL[0], OCHRE[0], MAUVE[1], BRICK[1], TEAL[1]))]
+    return [
+        dot(0, -142, 52, INK), *[dot(0, -142, r, "none", 'stroke="#3d3139" stroke-width="1.6"') for r in (46, 39, 32, 25)], dot(0, -142, 17, OCHRE[0]), dot(0, -142, 3, INK),
+        wall(184, 128, BRICK), cornice(184, 128, BRICK), rect(-74, -118, 148, 32, INK, 2),
+        *[star(-52 + i * 26, -101, 10.5, MINT if i < 4 else "#4a4048") for i in range(5)], '<clipPath id="half"><path d="M36 -116h16v30h-16z"/></clipPath>', group([star(52, -101, 10.5, MINT)], more='clip-path="url(#half)"'),
+        shopfront(-82, 106, 54, [*sleeves, rect(-80, -34, 102, 21, BRICK[1]), rect(-80, -26, 102, 2, INK, 0, 'opacity=".4"')]), door(44),
+    ]
 
 
 def corpore():
-    skin, flesh, back = "#f0bb93", "#cf3f2c", "#c98f66"
-    fibre = lambda d: path(d, w=0, extra=f'stroke="{PAPER}" stroke-width="2.5" stroke-linecap="round" opacity=".75"')
-    bone = lambda x1, y1, x2, y2: [
-        *[circ(x + a, y + b, 6.5, PAPER, 4) for x, y in ((x1, y1), (x2, y2)) for a, b in ((-4, 3), (4, -3))],
-        tube(f"M{x1} {y1}L{x2} {y2}", PAPER, 8, 4), *[circ(x + a, y + b, 5, PAPER, 0) for x, y in ((x1, y1), (x2, y2)) for a, b in ((-4, 3), (4, -3))],
+    bone = "#efe6d3"
+    courses = [rect(-6, y, 78, 1.8, BRICK[1]) for y in range(-104, 0, 10)] + [rect(x + (i % 2) * 9, y + 1.8, 1.8, 8.2, BRICK[1]) for i, y in enumerate(range(-104, 0, 10)) for x in range(0, 72, 18)]
+    figure = [dot(0, -9, 4, MINT), line("M0 -4V5M-13 -3H13M-11 -11L0 -2L11 -11M0 5L-7 15M0 5L7 15", MINT, 3)]
+    return [
+        chimney(-46, -176, 20), wall(136, 168, SAND), cornice(136, 168, SAND),
+        '<clipPath id="peel"><path d="M68 -112C52 -116 50 -100 36 -98C26 -96 28 -82 16 -78C4 -74 10 -58 0 -50C-8 -42 2 -28 -4 -18C-8 -10 -4 -4 -6 0H68Z"/></clipPath>',
+        group([rect(-10, -120, 80, 120, BRICK[0]), *courses, shape("M68 -66C58 -68 56 -54 46 -52C36 -50 40 -36 32 -30C24 -24 32 -10 26 0H68Z", bone), line("M68 -34H44M50 -34V-52M58 -18H32M46 -18V-34", "#cbbfa6", 1.8)], more='clip-path="url(#peel)"'),
+        dot(0, -136, 23, INK), dot(0, -136, 19, "none", f'stroke="{MINT}" stroke-width="1.6"'), group(figure, "translate(0 -137)"),
+        window(-50, -98), door(-52), window(36, -98),
     ]
-    panel(
-        "corpore", 270, "CORPORE", "Habits sink from skin to muscle to bone.", GREEN,
-        [
-            dots(0, 0, 270, 190, lambda u, v: math.hypot((u - 0.5) * 1.42, v - 0.5) * 1.5 - 0.5, PINE),
-            circ(135, 97, 86, YELLOW, 5), rect(65, 32, 140, 146, "none", 4), dots(60, 100, 210, 176, lambda u, v: (v * 0.75 - 0.15) if math.hypot(u - 0.5, (v - 0.0) * 0.5) < 0.5 else 0, RED, 7),
-            tube("M118 78L72 44", back, 11), tube("M152 78L198 44", back, 11), tube("M126 118L94 166", back, 13), *bone(150, 126, 176, 165),
-            tube("M150 74H200", skin, 12), tube("M120 74H70", flesh, 13), fibre("M112 71H76M108 77H82"),
-            tube("M127 118L126 172", skin, 13), tube("M144 118L145 172", skin, 13),
-            path("M112 68Q135 60 158 68L154 98L152 112H118L116 98Z", skin, 5), path("M117 106H153L155 128L137 124L115 128Z", PINE, 5),
-            path("M121 82Q128 87 134 82M136 82Q142 87 149 82M129 95H141", w=3), circ(135, 46, 15, skin, 5), path("M120 44Q121 28 135 28T150 44Q142 36 135 38T120 44Z", INK, 3),
-        ],
-    )
 
 
 def familly():
-    panel(
-        "familly", 270, "FAMILLY", "Shopping list, calendar and wishlists for the family.", KRAFT,
-        [
-            dots(0, 0, 270, 190, lambda u, v: 0.9 - v * 1.15 + u * 0.1, RED),
-            rect(-5, 160, 280, 40, GREEN, 5),
-            g([tube("M0 0L-16 -86", KRAFT, 24, 4), path("M-10 -14l12 -8M-14 -36l12 -8M-18 -58l12 -8", w=3.5)], "translate(74 98) rotate(-4)"),
-            path("M102 92C96 60 78 44 82 26C96 34 102 44 106 58C108 38 116 22 132 18C134 38 126 52 120 64C130 54 142 50 150 54C146 74 130 84 124 94Z", GREEN, 5),
-            circ(134, 84, 19, RED, 5), path("M134 66q2 -8 9 -10", w=4),
-            path("M42 82H158L150 176H50Z", PAPER, 5), clip(path("M42 82H158L150 176H50Z", PAPER, 0), [dots(42, 82, 158, 176, lambda u, v: u * 1.25 - 0.6, KRAFT, 6)]),
-            path("M42 82H158L150 176H50Z", w=5), path("M42 82l10 10 11 -10 11 10 11 -10 11 10 11 -10 11 10 11 -10 11 10 12 -10", w=3.5),
-            g([rect(0, 0, 58, 60, WHITE, 4, 2), *[path(f"M8 {15 + i * 15}l4 4 7 -8", w=0, extra=f'stroke="{RED}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"') for i in range(2)], rect(8, 41, 9, 9, "none", 2.5), path("M26 15H48M26 30H44M26 46H50", w=3.5)], "translate(70 104) rotate(-4)"),
-            rect(176, 118, 74, 58, RED, 5, 2), rect(170, 102, 86, 20, RED, 5, 2), rect(205, 102, 16, 74, YELLOW, 4),
-            path("M213 100C196 100 182 88 188 76S212 84 213 100C214 84 232 64 238 76S230 100 213 100Z", YELLOW, 5),
-        ],
-    )
+    sheet = lambda x, y, art: group([rect(-4, -4, 42, 44, GLOW), rect(0, 0, 34, 36, MINT, 1), *art, rect(-7, 40, 48, 3, INK, 0, 'opacity=".35"')], f"translate({x} {y})")
+    todo = [line(f"M5 {8 + i * 10}l2.6 3 4.4 -6M16 {8 + i * 10}H{28 - i * 3}", INK, 2.2) for i in range(3)]
+    dates = [rect(4, 5, 26, 6, BRICK[0]), *[rect(5 + (i % 4) * 6.6, 15 + (i // 4) * 6.4, 4.2, 4.2, BRICK[0] if i == 6 else INK) for i in range(12)]]
+    gift = [rect(6, 16, 22, 15, BRICK[0]), rect(4, 12, 26, 5, BRICK[1]), rect(15, 12, 4, 19, INK), line("M17 12Q9 10 11 5T17 12Q25 10 23 5T17 12", INK, 2)]
+    return [
+        chimney(44, -146, 30), wall(172, 104, TEAL), gable(172, 104, 66, TEAL), dot(0, -126, 10, GLOW),
+        sheet(-72, -92, todo), sheet(-17, -92, dates), sheet(38, -92, gift), door(-16, BRICK), window(-66, -38), window(44, -38),
+    ]
 
 
 def rdlc():
-    page = lambda: [rect(7, 8, 122, 162, INK, 0, 2), rect(0, 0, 122, 162, WHITE, 5, 2)]
-    handles = lambda x, y, w, h: [rect(x, y, w, h, "none", 0, 0, f'stroke="{RED}" stroke-width="3" stroke-dasharray="6 4"'), *[rect(a - 4, b - 4, 8, 8, WHITE, 3) for a in (x, x + w) for b in (y, y + h)]]
-    panel(
-        "rdlc-studio", 412, "RDLC STUDIO", "Design Business Central reports and see the real PDF as you work.", GREEN,
-        [
-            dots(0, 0, 412, 190, lambda u, v: abs(u - 0.5) * 1.5 - 0.12 + v * 0.1, PINE),
-            g([*page(), *handles(14, 14, 44, 20), *handles(14, 52, 94, 52), *handles(60, 122, 48, 22), path("M14 69H108M45 52V104M77 52V104", w=0, extra=f'stroke="{RED}" stroke-width="2.5" stroke-dasharray="6 4"')], "translate(52 16) rotate(-4 61 80) scale(.94)"),
-            path("M186 86H214V68L244 98L214 128V110H186Z", YELLOW, 5),
-            g([
-                *page(), rect(14, 14, 44, 20, RED, 0), path("M74 17H108M84 28H108", w=4),
-                rect(14, 52, 94, 14, INK, 0), *[path(f"M16 {78 + i * 13}H40M52 {78 + i * 13}H70M90 {78 + i * 13}H106", w=3.5) for i in range(3)],
-                rect(60, 122, 48, 22, YELLOW, 4), path("M70 133H98", w=4),
-            ], "translate(258 14) rotate(3 61 80) scale(.94)"),
-            path("M0 0L0 44L11 34L19 52L29 47L21 30H36Z", PAPER, 5, 'transform="translate(148 122)"'),
-        ],
-    )
+    teeth = [shape(f"M{-156 + i * 78} -100V-146L{-78 + i * 78} -100Z", MAUVE[1]) + shape(f"M{-150 + i * 78} -106V-133L{-104 + i * 78} -106Z", GLOW) for i in range(4)]
+    page = lambda x, art: group([rect(0, 0, 34, 44, MINT, 1), *art], f"translate({x} -80)")
+    dash = f'stroke-dasharray="3 3.6"'
+    box = lambda *b: [f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="none" stroke="{INK}" stroke-width="1.6" {dash}/>' for x, y, w, h in b]
+    logo, rows, total = rect(5, 6, 11, 6, BRICK[0]), rect(5, 17, 24, 4, INK) + line("M6 25H14M19 25H28M6 29H14M19 29H28", INK, 1.8), rect(18, 34, 11, 5, BRICK[0])
+    return [
+        chimney(118, -118, 58), *teeth, wall(312, 100, MAUVE), rect(-161, -104, 322, 6, MAUVE[1]),
+        rect(-132, -86, 218, 62, INK, 1), page(-120, box((5, 6, 11, 6), (5, 17, 24, 13), (18, 34, 11, 5))), page(-68, [logo, *box((5, 17, 24, 13), (18, 34, 11, 5))]), page(-16, [logo, rows, *box((18, 34, 11, 5))]), page(36, [logo, rows, total]),
+        rect(-132, -34, 218, 5, OCHRE[0]), *[dot(x, -28, 3, MAUVE[1]) for x in range(-124, 84, 16)], rect(-136, -24, 226, 4, INK, 0, 'opacity=".35"'), door(106),
+    ]
 
 
 def noodle():
-    win = lambda fill, art: [rect(5, 6, 86, 62, INK, 0, 5), rect(0, 0, 86, 62, PAPER, 5, 5), clip(rect(2, 16, 82, 44, fill, 0), [rect(0, 14, 90, 50, fill, 0), *art]), path("M0 16H86", w=4), circ(10, 8.5, 2.4, INK, 0), circ(18, 8.5, 2.4, INK, 0), rect(0, 0, 86, 62, "none", 5, 5)]
-    strands = ["M150 122C146 96 176 84 170 56S176 24 184 20", "M176 122C168 96 194 84 188 56S190 30 194 18", "M202 122C196 98 214 80 206 54S204 30 206 16", "M228 122C224 96 234 82 224 54S218 30 218 14"]
-    panel(
-        "noodle", 412, "NOODLE", "One page where a class posts its projects. Anyone can browse and follow.", YELLOW,
-        [
-            dots(0, 0, 412, 190, lambda u, v: v * 1.1 - 0.35 + abs(u - 0.5) * 0.5, RED),
-            tube("M140 124C96 128 104 96 62 88", PAPER, 8, 4), tube("M254 124C300 132 296 104 344 94", PAPER, 8, 4),
-            g(win(GREEN, [path("M34 27L58 40L34 53Z", PAPER, 4)]), "translate(18 28) rotate(-7)"),
-            g(win(RED, [circ(26, 38, 11, YELLOW, 4), path("M46 32H74M46 44H66", w=4)]), "translate(306 32) rotate(6)"),
-            *[tube(s, PAPER, 8, 4) for s in strands],
-            path("M96 122H308Q304 166 262 186V200H142V186Q100 166 96 122Z", RED, 6),
-            clip(path("M96 122H308Q304 166 262 186V200H142V186Q100 166 96 122Z", RED, 0), [dots(96, 122, 308, 200, lambda u, v: u * 1.1 + v * 0.4 - 0.62, INK, 6), path("M92 142H312", w=0, extra=f'stroke="{PAPER}" stroke-width="7"')]),
-            path("M96 122H308Q304 166 262 186V200H142V186Q100 166 96 122Z", w=6), path("M86 122H318", w=9),
-            tube("M158 40L334 -8", KRAFT, 7, 4), tube("M160 20L330 -30", KRAFT, 7, 4),
-        ],
-    )
-
-
-# ---------- hero ----------
-def clapper():
-    stripes = lambda y: [path(f"M{x} {y}l14 0 -14 24 -14 0z", PAPER, 0) for x in range(14, 170, 30)]
+    noodles = [line(f"M{x} -150C{x - 8} -168 {x + 10} -176 {x + 2} -196", SAND[0], 5) for x in (-16, -5, 6, 17)]
+    cards = [rect(118 + (i % 3) * 19, -74 + (i // 3) * 21, 15, 16, MINT, 1) for i in range(6)] + [rect(121 + (i % 3) * 19, -71 + (i // 3) * 21, 9, 6, c) for i, c in enumerate((BRICK[0], TEAL[0], INK, OCHRE[0], INK, BRICK[0]))]
+    lantern = lambda x: line(f"M{x} -92V-84", INK, 2) + f'<ellipse cx="{x}" cy="-75" rx="8" ry="9.5" fill="{OCHRE[0]}"/>' + rect(x - 4, -86, 8, 3, INK) + rect(x - 4, -67, 8, 3, INK)
     return [
-        rect(8, 34, 150, 98, INK, 0, 4), rect(0, 26, 150, 98, INK, 5, 4), clip(rect(0, 26, 150, 24, INK, 0), stripes(26)), rect(0, 26, 150, 98, "none", 5, 4),
-        path("M10 68H140M10 94H140M56 68V94M98 68V94", w=0, extra=f'stroke="{PAPER}" stroke-width="3"'), 
-        text("FILM NIGHT", 75, 116, 20, HEAD, YELLOW, "middle"), text("1", 33, 88, 20, HEAD, PAPER, "middle"), text("A", 77, 88, 20, HEAD, PAPER, "middle"), text("24", 119, 88, 20, HEAD, PAPER, "middle"),
-        g([rect(0, 0, 150, 24, INK, 5, 3), clip(rect(0, 0, 150, 24, INK, 0), stripes(0)), rect(0, 0, 150, 24, "none", 5, 3)], extra='class="k"'), circ(8, 26, 5, YELLOW, 3),
+        rect(-24, -118, 4, 14, INK), rect(20, -118, 4, 14, INK), *noodles, line("M-34 -186L66 -208M-34 -176L68 -192", BRICK[0], 4.5),
+        shape("M-52 -152H52Q48 -122 24 -114H-24Q-48 -122 -52 -152Z", TEAL[0]), shape("M-52 -152H-34Q-32 -124 -12 -114H-24Q-48 -122 -52 -152Z", TEAL[1]), rect(-57, -155, 114, 6, SAND[0], 3),
+        wall(212, 98, BRICK), cornice(212, 98, BRICK), shopfront(-92, 142, 58, [person(x, -24, 1.15) for x in (-70, -38, 0, 30)]), rect(-96, -24, 150, 12, BRICK[1]), door(62),
+        *[lantern(x) for x in (-80, -46, -12, 22)],
+        rect(121, -30, 4, 30, INK), rect(163, -30, 4, 30, INK), rect(112, -80, 65, 52, INK, 2), *cards,
     ]
 
 
-def disc():
+def home():
     return [
-        circ(6, 8, 108, INK, 0), circ(0, 0, 108, INK, 5), *[circ(0, 0, r, "none", 0, f'stroke="#514b3f" stroke-width="2"') for r in (98, 88, 78, 68, 58)],
-        path("M-22 -94A97 97 0 0 1 44 -86L20 -40A45 45 0 0 0 -10 -44Z", PAPER, 0, 'opacity=".3"'), path("M22 94A97 97 0 0 1 -44 86L-20 40A45 45 0 0 0 10 44Z", PAPER, 0, 'opacity=".3"'),
-        circ(0, 0, 42, YELLOW, 5), g([text("SIDE A", 0, -14, 17, HEAD, INK, "middle"), path("M-22 18H22M-14 27H14", w=3)]), circ(0, 0, 6, PAPER, 4),
+        chimney(24, -92, 26), wall(108, 68, BRICK), gable(108, 68, 54, (INK, INK)), dot(-20, -40, 18, INK), dot(24, -40, 18, INK), rect(-6, -43, 14, 6, INK),
+        dot(-20, -40, 12, MINT), dot(24, -40, 12, MINT), shape("M-5 0v-11q7 -8 14 0v11Z", INK),
     ]
 
 
-def bubble():
+# ---------- town ----------
+STREETS = [
+    ("film-night", "Film night", "Three apps that talk to each other. Vote on a film, watch it in sync, then clip the scene everyone keeps quoting.", [
+        ("limblight", "Limblight", "Friends vote on tonight’s film in Discord.", limblight, 200),
+        ("limb-rum", "limb-rum", "Everyone watches the same frame, wherever they are.", limbrum, 198),
+        ("c-limb", "c-limb", "Snip the best scene from a film and post the clip.", climb, 206)]),
+    ("practice", "Practice", "Tones, the English “th” and Azure. One app for each.", [
+        ("tone-coach", "Tone Coach", "Say a Mandarin word and see which tone came out.", tonecoach, 160),
+        ("paragraffe", "Paragraffe", "Read English aloud, get it back marked in red pencil.", paragraffe, 194),
+        ("az-trainer", "AZ-900 Trainer", "Azure flashcards that return just before you forget.", aztrainer, 152)]),
+    ("every-day", "Every day", "The small stuff, from album ratings to the family shopping list.", [
+        ("records-recap", "Records Recap", "Notices when I finish an album, then asks for a rating.", records, 194),
+        ("corpore", "Corpore", "Habits sink from skin to muscle to bone.", corpore, 146),
+        ("familly", "Familly", "Shopping list, calendar and wishlists for the family.", familly, 188)]),
+    ("everything-else", "Everything else", "RDLC Studio is for anyone who has ever nudged a report by one pixel and printed it again. Noodle is where a class shows what it made.", [
+        ("rdlc-studio", "RDLC Studio", "Design Business Central reports and see the real PDF as you work.", rdlc, 322),
+        ("noodle", "Noodle", "One page where a class posts its projects. Anyone can browse and follow.", noodle, 292)]),
+]
+WIDE, SMALL, GROUND = 828, 400, 252
+
+
+def tree(x, y, c=LEAF, s=0.9):
+    crown = "M0 -92C22 -92 30 -72 26 -60C38 -50 30 -26 10 -28C2 -22 -14 -22 -18 -30C-34 -32 -34 -54 -24 -60C-28 -78 -16 -92 0 -92Z"
+    shade = "M-24 -60C-34 -54 -34 -32 -18 -30C-14 -22 2 -22 10 -28C-6 -34 -16 -46 -12 -66C-10 -80 -4 -90 0 -92C-16 -92 -28 -78 -24 -60Z"
+    return group([rect(-3, -34, 6, 34, INK), shape(crown, c[0]), shape(shade, c[1])], f"translate({x} {y}) scale({s})")
+
+
+def lamp(x, y):
+    return group([dot(0, -80, 24, GLOW, 'opacity=".13"'), rect(-2, -74, 4, 74, INK), rect(-6, -4, 12, 4, INK), dot(0, -80, 7.5, GLOW), rect(-6, -91, 12, 4, INK, 2)], f"translate({x} {y})")
+
+
+def stars(w, top, bottom, n, seed, hole=(0, 0, 0, 0)):
+    r, out = random.Random(seed), []
+    for _ in range(n):
+        x, y, size, glow = r.randint(0, w), r.randint(top, bottom), r.choice((0.9, 1.2, 1.6)), r.choice((0.35, 0.6, 0.9))
+        if not (hole[0] < x < hole[2] and hole[1] < y < hole[3]):
+            out.append(dot(x, y, size, MINT, f'opacity="{glow}"'))
+    return "".join(out)
+
+
+def backdrop(row, w=WIDE):
+    """Sky and hills, with the pavement of the street above hanging over the top edge."""
+    a = 14 * (-1) ** row
+    ridge = lambda y, k: f"M0 {y}C{w * 0.18:g} {y - k} {w * 0.32:g} {y + k} {w * 0.5:g} {y}S{w * 0.82:g} {y - k} {w} {y + k * 0.4:g}V{GROUND}H0Z"
     return [
-        path("M16 0H186Q202 0 202 16V72Q202 88 186 88H92L58 116L62 88H16Q0 88 0 72V16Q0 0 16 0Z", INK, 0, 'transform="translate(6 7)"'),
-        path("M16 0H186Q202 0 202 16V72Q202 88 186 88H92L58 116L62 88H16Q0 88 0 72V16Q0 0 16 0Z", PAPER, 5),
-        *[text(s, 34 + i * 45, 73, 21, BOLD, INK, "middle") for i, s in enumerate(("mā", "má", "mǎ", "mà"))],
-        *[path(d, w=0, extra=f'stroke="{RED}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"') for d in ("M22 18H46", "M67 40L91 18", "M112 28Q122 52 128 38L136 20", "M157 18L181 42")],
+        rect(0, 0, w, GROUND, SKY), shape(ridge(112, a * 1.6), FAR), stars(w, 26, 120, round(w / 16), row + 3), shape(ridge(168, -a * 1.7), HILL), shape(ridge(206, a * 1.3), NEAR),
+        shape(f"M0 0H{w}V{12 - a * 0.4:g}C{w * 0.8:g} {16 + a} {w * 0.68:g} {10 - a * 0.7:g} {w * 0.5:g} 14S{w * 0.2:g} {14 + a} 0 {12 - a * 0.3:g}Z", NIGHT),
     ]
 
 
-HERO_CSS = ".k{transform-origin:8px 24px;transform:rotate(-20deg);animation:k 7s ease-in infinite}@keyframes k{0%,88%,100%{transform:rotate(-20deg)}92%,94%{transform:rotate(0)}}.d{animation:d 14s linear infinite}@keyframes d{to{transform:rotate(360deg)}}"
+def pavement(w, h):
+    return rect(0, GROUND, w, 7, KERB) + rect(0, GROUND + 7, w, h - GROUND - 7, NIGHT)
+
+
+CSS = "<style>.cut{animation:cut 7s steps(1) infinite}@keyframes cut{0%{opacity:0}50%{opacity:1}}@media (prefers-reduced-motion:reduce){.cut{animation:none;opacity:0}}</style>"
+
+
+def save(name, w, h, body, label, corners="", shown=None):
+    shown = shown or w
+    r = 12
+    tl, tr, br, bl = (r if c in corners.split() else 0 for c in ("tl", "tr", "br", "bl"))
+    edge = f"M{tl} 0H{w - tr}Q{w} 0 {w} {tr}V{h - br}Q{w} {h} {w - br} {h}H{bl}Q0 {h} 0 {h - bl}V{tl}Q0 0 {tl} 0Z"
+    art = "".join(body)
+    if corners:
+        art = f'<clipPath id="edge"><path d="{edge}"/></clipPath><g clip-path="url(#edge)">{art}</g>'
+    css = CSS if 'class="cut"' in art else ""
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="{shown:g}" height="{h * shown / w:g}" viewBox="0 0 {w:g} {h:g}" role="img" aria-label="{label}">{css}{art}</svg>\n'
+    (OUT / f"{name}.svg").write_text(svg, encoding="utf-8", newline="\n")
+    return len(svg)
+
+
+def caption(name, sentence, w, size):
+    lines = wrap(sentence, size, w - 44)
+    return text(name, 24, GROUND + 46, size * 1.55, NAME, SAND[0]) + "".join(text(t, 24, GROUND + 46 + size * 1.55 + i * size * 1.3, size) for i, t in enumerate(lines))
+
+
+PROPS = [
+    [("tree", 14, LEAF), ("lamp", 276), ("lamp", 552)],
+    [("lamp", 24), ("tree", 270, LEAF), ("tree", 560, OCHRE), ("lamp", 804)],
+    [("tree", 16, OCHRE), ("lamp", 276), ("lamp", 548), ("tree", 814, LEAF)],
+    [("tree", 14, LEAF), ("lamp", 410), ("tree", 816, OCHRE)],
+]
+# The three film apps talk to each other, so a line joins their roofs.
+CABLE = line("M222 84V72M334 52V40M494 52V40M622 86V74", INK, 3) + line("M222 73Q282 112 334 41M494 41Q562 118 622 75", SAND[0], 1.6, 'opacity=".75"')
+
+
+def draw_props(row):
+    return [lamp(p[1], GROUND) if p[0] == "lamp" else tree(p[1], GROUND, p[2]) for p in PROPS[row]]
+
+
+def street(row):
+    slug, title, sentence, buildings = STREETS[row]
+    first, last, total = row == 0, row == len(STREETS) - 1, 0
+    for small in (False, True):
+        w, size, shown, end = (SMALL, 18, 480, "-small") if small else (WIDE, 17, WIDE, "")
+        lines = wrap(sentence, size, w - 48)
+        h = 80 + (len(lines) - 1) * 25 + 16
+        body = [rect(0, 0, w, h, NIGHT), text(title, 24, 50, 32, NAME, WARM), *[text(t, 24, 80 + i * 25, size, fill="#cfc4c6") for i, t in enumerate(lines)]]
+        total += save(f"street-{slug}{end}", w, h, body, f"{title}. {sentence}", "tl tr" if first else "", shown)
+    w, h = WIDE / len(buildings), GROUND + 116
+    for i, (key, name, sentence, draw, _) in enumerate(buildings):
+        label = f"{name}: {sentence}"
+        scene = group([*backdrop(row), *([CABLE] if row == 0 else []), *draw_props(row)], f"translate({-i * w:g} 0)")
+        corners = f"{'bl' if i == 0 else ''} {'br' if i == len(buildings) - 1 else ''}" if last else ""
+        total += save(key, w, h, [scene, group(draw(), f"translate({w / 2 - (24 if key == 'noodle' else 0):g} {GROUND})"), pavement(w, h), caption(name, sentence, w, 16)], label, corners.strip())
+        s = 0.94 if key == "rdlc-studio" else 1.0
+        end = last and i == len(buildings) - 1
+        sides = [tree(24, GROUND, (LEAF, OCHRE)[i % 2]), lamp(372, GROUND)] if w < 300 else []
+        total += save(f"{key}-small", SMALL, h + 6, [*backdrop((row + i) % 2, SMALL), *sides, group(draw(), f"translate({SMALL / 2 - (24 if key == 'noodle' else 0)} {GROUND}) scale({s})"), pavement(SMALL, h + 6), caption(name, sentence, SMALL, 18)], label, "bl br" if end else "", 480)
+    return total
+
+
+def skyline(rows, w, y0, step, scale):
+    """The same buildings as below, seen from across the valley."""
+    out = []
+    for r, items in enumerate(rows):
+        gap = (w - 24 - sum(b[4] for b in items) * scale) / len(items)
+        x, y = 12 + gap / 2, y0 + r * step
+        out.append(rect(0, y, w, 60 if r < len(rows) - 1 else 200, NEAR if r < len(rows) - 1 else NIGHT))
+        for i, b in enumerate(items):
+            bw = b[4] * scale
+            out.append(tree(x - gap / 2, y, (LEAF, OCHRE)[i % 2], 0.34))
+            shift = 24 * scale if b[0] == "noodle" else 0
+            out.append(group([s.replace("half", f"half{r}").replace("peel", f"peel{r}") for s in b[3]()], f"translate({x + bw / 2 - shift:.1f} {y}) scale({scale})"))
+            x += bw + gap
+        out.append(rect(0, y, w, 3, KERB))
+    return out
+
+
+def moon(x, y, r):
+    return dot(x, y, r * 1.45, MINT, 'opacity=".07"') + dot(x, y, r, MINT) + "".join(dot(x + a * r, y + b * r, c * r, "#b4e6e0") for a, b, c in ((0.32, -0.2, 0.18), (-0.24, 0.36, 0.12), (-0.32, -0.28, 0.08)))
 
 
 def hero():
-    label = "Hi, I'm Marius. I make small apps for film nights, full albums and Mandarin tones."
-    w, h = 828, 330
-    slab = "M476 -10H838V340H404Z"
-    save("hero", w, h, [
-        f'<clipPath id="f"><rect x="3" y="3" width="{w - 6}" height="{h - 6}" rx="6"/></clipPath><g clip-path="url(#f)">',
-        rect(0, 0, w, h, RED, 0), dots(0, 0, 480, h, lambda u, v: u * 1.15 - v * 0.95 - 0.05, YELLOW, 8),
-        path(slab, GREEN, 7), clip(path(slab, GREEN, 0), [dots(372, 0, 838, h, lambda u, v: 1.0 - v * 1.15 - (1 - u) * 0.25, PINE, 8)]), path(slab, w=7),
-        g([g(disc(), extra='class="d"')], "translate(706 218) scale(.94)"), g(clapper(), "translate(464 168) rotate(-6) scale(.98)"), g(bubble(), "translate(528 24) rotate(3)"),
-        text("HI, I’M", 36, 80, 54, HEAD, INK), text("MARIUS", 33, 214, 138, HEAD, INK, extra='transform="translate(6 7)"'), text("MARIUS", 33, 214, 138, HEAD, PAPER, extra=f'stroke="{INK}" stroke-width="5" paint-order="stroke" stroke-linejoin="round"'),
-        *[text(t, 36, 260 + i * 27, 20, BOLD, INK) for i, t in enumerate(("I make small apps for film nights,", "full albums and Mandarin tones."))],
-        "</g>", rect(3, 3, w - 6, h - 6, "none", 6, 6),
-    ], label, HERO_CSS)
-
-    w, h = 400, 548
-    slab = "M-10 326L410 268V560H-10Z"
-    save("hero-small", w, h, [
-        f'<clipPath id="f"><rect x="3" y="3" width="{w - 6}" height="{h - 6}" rx="6"/></clipPath><g clip-path="url(#f)">',
-        rect(0, 0, w, h, RED, 0), dots(0, 0, w, 300, lambda u, v: u * 1.0 - v * 1.3 - 0.1, YELLOW, 8),
-        path(slab, GREEN, 7), clip(path(slab, GREEN, 0), [dots(0, 268, w, h, lambda u, v: 1.0 - v * 1.15, PINE, 8)]), path(slab, w=7),
-        g([g(disc(), extra='class="d"')], "translate(290 450)"), g(clapper(), "translate(22 398) rotate(-6)"), g(bubble(), "translate(100 292) rotate(-4) scale(.98)"),
-        text("HI, I’M", 26, 68, 48, HEAD, INK), text("MARIUS", 24, 186, 124, HEAD, INK, extra='transform="translate(6 7)"'), text("MARIUS", 24, 186, 124, HEAD, PAPER, extra=f'stroke="{INK}" stroke-width="5" paint-order="stroke" stroke-linejoin="round"'),
-        *[text(t, 26, 226 + i * 25, 19, BOLD, INK) for i, t in enumerate(("I make small apps for film nights,", "full albums and Mandarin tones."))],
-        "</g>", rect(3, 3, w - 6, h - 6, "none", 6, 6),
-    ], label, HERO_CSS)
+    everything = [b for s in STREETS for b in s[3]]
+    label = "Marius. I make small apps for film nights, full albums and Mandarin tones."
+    say = ("I make small apps for film nights,", "full albums and Mandarin tones.")
+    w, h = WIDE, 330
+    n = save("hero", w, h, [
+        rect(0, 0, w, h, SKY), shape(f"M0 128C200 92 430 150 {w} 96V{h}H0Z", FAR), stars(w, 6, 190, 110, 12, (20, 40, 390, 200)), moon(738, 78, 44),
+        shape(f"M0 236C150 206 300 236 430 216S560 158 650 160S770 206 {w} 196V{h}H0Z", HILL), tree(566, 180, OCHRE, 0.55), tree(708, 176, LEAF, 0.6), group(home(), "translate(636 168) scale(.72)"),
+        shape(f"M0 262C200 238 420 262 {w} 240V{h}H0Z", NEAR), *skyline([everything], w, 302, 0, 0.29),
+        text("Marius", 32, 124, 108, NAME, SAND[0]), text(say[0], 38, 166, 21), text(say[1], 38, 193, 21),
+    ], label, "tl tr br bl")
+    w, h = SMALL, 440
+    n += save("hero-small", w, h, [
+        rect(0, 0, w, h, SKY), shape(f"M0 190C100 160 230 210 {w} 170V{h}H0Z", FAR), stars(w, 6, 230, 80, 5, (10, 30, 330, 190)), moon(346, 216, 30),
+        shape(f"M0 300C90 270 160 232 230 236S330 290 {w} 280V{h}H0Z", HILL), tree(150, 262, OCHRE, 0.5), group(home(), "translate(214 246) scale(.62)"),
+        *skyline([everything[:6], everything[6:]], w, 340, 72, 0.29),
+        text("Marius", 24, 112, 98, NAME, SAND[0]), text(say[0], 28, 150, 20), text(say[1], 28, 176, 20),
+    ], label, "tl tr br bl", 480)
+    return n
 
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    for draw in (hero, limblight, limbrum, climb, tone, paragraffe, az, records, corpore, familly, rdlc, noodle):
-        draw()
+    size = hero() + sum(street(i) for i in range(len(STREETS)))
+    print(f"{len(list(OUT.glob('*.svg')))} pictures, {size // 1024} KB")
