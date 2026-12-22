@@ -194,7 +194,7 @@ def limblight():
     fin = [path("M0 62Q16 52 33 62T66 62V100H0Z", GREEN, 4), path("M20 60Q28 24 50 18Q42 38 48 60Z", INK, 0), path("M10 80Q20 74 30 80", w=3)]
     votes = lambda x, y, n: [circ(x + i * 13, y, 4.5, YELLOW, 3) for i in range(n)]
     panel(
-        "limblight", 270, "LIMBLIGHT", "Friends vote on tonight’s film from Discord.", RED,
+        "limblight", 270, "LIMBLIGHT", "Friends vote on tonight’s film in Discord.", RED,
         [
             dots(0, 0, 270, 190, lambda u, v: 0.62 - math.hypot(u - 0.5, (v - 0.45) * 0.8) * 1.0, YELLOW),
             g(poster(KRAFT, eye), "translate(20 48) rotate(-9 33 48)"),
@@ -208,7 +208,7 @@ def limblight():
 def limbrum():
     head = lambda x, y, fill, hair: g([path("M-34 60Q-34 24 0 24T34 60Z", fill, 5), circ(0, 8, 21, fill, 5), hair], f"translate({x} {y})")
     panel(
-        "limb-rum", 270, "LIMB-RUM", "Everyone watches the same frame, wherever they sit.", INK,
+        "limb-rum", 270, "LIMB-RUM", "Everyone watches the same frame, wherever they are.", INK,
         [
             dots(0, 0, 270, 190, lambda u, v: 0.95 - math.hypot((u - 0.5) * 1.35, (v - 0.36) * 1.25) * 1.35, GREEN),
             rect(35, 18, 200, 112, PAPER, 5, 3),
@@ -237,7 +237,7 @@ def climb():
     runner = lambda x, a: g([circ(0, -12, 5, INK, 0), path(a, w=0, extra=f'stroke="{INK}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"')], f"translate({x} 105)")
     blade = "M0 -5L92 -3Q104 0 92 5L0 7Z"
     panel(
-        "c-limb", 270, "C-LIMB", "Snip the best scene out of a film, to the frame.", YELLOW,
+        "c-limb", 270, "C-LIMB", "Snip the best scene from a film and post the clip.", YELLOW,
         [
             dots(0, 0, 270, 190, lambda u, v: (u * 0.5 + v * 0.75) - 0.35, RED),
             g([*film(-44, 3, [RED, GREEN, KRAFT]), runner(-13, "M0 -6V6L-7 17M0 6L8 14M-8 -1L8 2"), runner(49, "M0 -6V6L-9 13M0 6L6 17M-9 3L8 -3"), runner(111, "M0 -6V6L-4 18M0 6L7 17M-7 3L8 0")], "translate(-6 -30) rotate(-7 100 105)"),
@@ -258,7 +258,7 @@ def tone():
     cell = lambda i: 30 + i * 54
     curve = [f"M{cell(0)} 28H{cell(0) + 38}", f"M{cell(1)} 58L{cell(1) + 38} 28", f"M{cell(2)} 72Q{cell(2) + 15} 98 {cell(2) + 22} 80L{cell(2) + 38} 44", f"M{cell(3)} 28L{cell(3) + 38} 84"]
     panel(
-        "tone-coach", 270, "TONE COACH", "Say it in Mandarin, see which tone came out.", GREEN,
+        "tone-coach", 270, "TONE COACH", "Say a Mandarin word and see which tone came out.", GREEN,
         [
             dots(0, 0, 270, 190, lambda u, v: v * 1.05 - 0.28, PINE),
             path("M22 10H248Q258 10 258 20V104Q258 114 248 114H176L150 138L148 114H22Q12 114 12 104V20Q12 10 22 10Z", PAPER, 5),
@@ -364,7 +364,7 @@ def corpore():
 
 def familly():
     panel(
-        "familly", 270, "FAMILLY", "One shopping list, calendar and gift list for the family.", KRAFT,
+        "familly", 270, "FAMILLY", "Shopping list, calendar and wishlists for the family.", KRAFT,
         [
             dots(0, 0, 270, 190, lambda u, v: 0.9 - v * 1.15 + u * 0.1, RED),
             rect(-5, 160, 280, 40, GREEN, 5),
@@ -403,7 +403,7 @@ def noodle():
     win = lambda fill, art: [rect(5, 6, 86, 62, INK, 0, 5), rect(0, 0, 86, 62, PAPER, 5, 5), clip(rect(2, 16, 82, 44, fill, 0), [rect(0, 14, 90, 50, fill, 0), *art]), path("M0 16H86", w=4), circ(10, 8.5, 2.4, INK, 0), circ(18, 8.5, 2.4, INK, 0), rect(0, 0, 86, 62, "none", 5, 5)]
     strands = ["M150 122C146 96 176 84 170 56S176 24 184 20", "M176 122C168 96 194 84 188 56S190 30 194 18", "M202 122C196 98 214 80 206 54S204 30 206 16", "M228 122C224 96 234 82 224 54S218 30 218 14"]
     panel(
-        "noodle", 412, "NOODLE", "One page where a class puts its projects.", YELLOW,
+        "noodle", 412, "NOODLE", "One page where a class posts its projects. Anyone can browse and follow.", YELLOW,
         [
             dots(0, 0, 412, 190, lambda u, v: v * 1.1 - 0.35 + abs(u - 0.5) * 0.5, RED),
             tube("M140 124C96 128 104 96 62 88", PAPER, 8, 4), tube("M254 124C300 132 296 104 344 94", PAPER, 8, 4),
