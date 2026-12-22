@@ -434,7 +434,7 @@ def hero():
     w, h = SMALL, 440
     n += save("hero-small", w, h, [
         rect(0, 0, w, h, SKY), shape(f"M0 190C100 160 230 210 {w} 170V{h}H0Z", FAR), stars(w, 6, 230, 80, 5, (10, 30, 330, 190)), moon(346, 216, 30),
-        shape(f"M0 300C90 270 160 232 230 236S330 290 {w} 280V{h}H0Z", HILL), tree(150, 262, OCHRE, 0.5), group(home(), "translate(214 246) scale(.62)"),
+        shape(f"M0 306C90 290 150 258 222 262S330 300 {w} 288V{h}H0Z", HILL), tree(160, 280, OCHRE, 0.45), group(home(), "translate(218 272) scale(.56)"),
         *skyline([everything[:6], everything[6:]], w, 340, 72, 0.29),
         text("Marius", 24, 112, 98, NAME, SAND[0]), text(say[0], 28, 150, 20), text(say[1], 28, 176, 20),
     ], label, "tl tr br bl", 480)
